@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel del dueño | Representaciones R&amp;G</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- [SECCIÓN: HEADER] -->
+  <header class="header"><a href="index.html" class="logo"><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Representaciones R&amp;G C.A."></a></header>
+  <main class="admin" id="admin">
+    <!-- [SECCIÓN: ENCABEZADO] -->
+    <h1>Panel R&amp;G</h1>
+    <p class="muted">Representaciones R&amp;G C.A. · RIF: V-401705243</p>
+    <p><a href="index.html"><u>Volver a la tienda</u></a></p>
+    <!-- [SECCIÓN: ACCESO CON PIN] (se configura en js/main.js; no es seguridad de servidor) -->
+    <form id="acceso">
+      <label>PIN <input id="pin" type="password" required></label>
+      <button class="btn">Entrar</button>
+    </form>
+    <!-- [SECCIÓN: PANEL DEL DUEÑO] -->
+    <div id="panel" hidden>
+      <div class="admin-grid">
+        <div class="admin-col-form">
+          <!-- [SECCIÓN: TASA DEL DÓLAR] -->
+          <form id="cambiar-tasa">
+            <label>Tasa (Bs. por 1 USD) <input id="tasa" type="number" inputmode="decimal" min="0.0001" step="0.0001" required></label>
+            <button class="btn">Guardar tasa</button>
+          </form>
+          <!-- [SECCIÓN: CATEGORÍAS] -->
+          <form id="categoria">
+            <fieldset>
+              <legend id="titulo-cat">Nueva categoría</legend>
+              <input type="hidden" name="actual">
+              <label>Nombre visible <input name="nombre" required maxlength="30"></label>
+              <label>Identificador (opcional) <input name="slug" placeholder="calzado" autocapitalize="off"></label>
+              <label>Portada (opcional) <input name="portada" placeholder="assets/img/calzado.jpg" autocapitalize="off"></label>
+              <div class="acciones"><button class="btn">Guardar categoría</button><button type="button" class="btn ghost" id="cancelar-cat">Cancelar</button></div>
+            </fieldset>
+          </form>
+          <!-- [SECCIÓN: CREAR Y EDITAR PRODUCTO] -->
+          <form id="producto">
+            <fieldset>
+              <legend id="titulo-form">Nuevo producto</legend>
+              <input type="hidden" name="id">
+              <label>Nombre <input name="nombre" required maxlength="60"></label>
+              <label>Categoría <select name="categoria"><option value="damas">Damas</option><option value="caballeros">Caballeros</option><option value="accesorios">Accesorios</option></select></label>
+              <label>Tallas (separadas por coma) <input name="tallas" required placeholder="S, M, L"></label>
+              <label>Precio USD <input name="precio" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+              <label class="check"><input name="oferta" type="checkbox"> Oferta activa</label>
+              <label>Precio de oferta USD <input name="precioOferta" type="number" inputmode="decimal" min="0" step="0.01"></label>
+              <label class="check"><input name="destacado" type="checkbox"> Destacado en Inicio</label>
+              <label class="check"><input name="nuevo" type="checkbox"> Novedad</label>
+              <label>Foto (ruta recomendada) <input name="foto" placeholder="assets/img/blusa-aura.jpg" autocapitalize="off"></label>
+              <label>O elegir un archivo del equipo <input id="archivo" type="file" accept="image/*"></label>
+              <small class="muted">Los archivos se guardan dentro del navegador (unos 5 MB en total). Para muchas fotos usa rutas assets/img/.</small>
+              <img id="previa" alt="Vista previa de la foto" hidden>
+              <p id="vista" class="price"></p>
+              <div class="acciones"><button class="btn">Guardar producto</button><button type="button" class="btn ghost" id="cancelar">Cancelar</button></div>
+            </fieldset>
+          </form>
+        </div>
+        <div class="admin-col-list">
+          <!-- [SECCIÓN: LISTA DE CATEGORÍAS] -->
+          <h2>Categorías</h2>
+          <ul id="lista-cat"></ul>
+          <!-- [SECCIÓN: LISTA DE PRODUCTOS] -->
+          <h2>Productos</h2>
+          <ul id="lista"></ul>
+          <!-- [SECCIÓN: RESPALDO Y PUBLICACIÓN] -->
+          <h2>Respaldo y publicación</h2>
+          <div class="acciones">
+            <button type="button" class="btn" id="exportar">Exportar JSON</button>
+            <label class="btn ghost archivo">Importar JSON <input id="importar" type="file" accept=".json,application/json"></label>
+            <button type="button" class="btn ghost" id="restablecer">Restablecer catálogo inicial</button>
+          </div>
+          <textarea id="codigo" readonly aria-label="Bloque para publicar en js/main.js"></textarea>
+          <button type="button" class="btn" id="copiar">Copiar bloque para js/main.js</button>
+        </div>
+      </div>
+    </div>
+    <p id="estado" class="estado" role="status"></p>
+  </main>
+  <!-- [SECCIÓN: FOOTER] -->
+  <footer class="footer"><div><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Representaciones R&amp;G C.A."><p>Representaciones R&amp;G C.A.<br>RIF: V-401705243</p></div></footer>
+  <script src="js/main.js"></script>
+</body>
+</html>

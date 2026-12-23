@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inicio | Representaciones R&amp;G</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- [SECCIÓN: BARRA SUPERIOR] -->
+  <p class="topbar">Compra online, retira en tienda. Te atendemos por WhatsApp.</p>
+  <!-- [SECCIÓN: HEADER Y MENÚ] -->
+  <header class="header">
+    <a href="index.html" class="logo"><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="R&amp;G" width="56" height="56"></a>
+    <nav aria-label="Principal">
+      <a href="index.html">Inicio</a>
+      <a href="catalogo.html">Catálogo</a>
+      <a href="catalogo.html?ver=ofertas">Ofertas</a>
+      <a href="#contacto">Contacto</a>
+    </nav>
+    <div class="actions">
+      <button class="cart-btn" type="button" data-open-cart aria-label="Abrir carrito">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="count" data-count>0</span>
+      </button>
+      <a class="btn small" href="catalogo.html">Ver catálogo</a>
+    </div>
+  </header>
+  <main>
+  <!-- [SECCIÓN: HERO (título, botones, foto)] -->
+  <section class="hero">
+    <div>
+      <h1>Viste tu estilo. Vive tu esencia.</h1>
+      <p>Moda para damas y caballeros. Arma tu pedido en línea y retíralo en tienda.</p>
+      <a class="btn" href="catalogo.html">DESCUBRIR COLECCIÓN</a>
+      <a class="btn ghost" href="#como-comprar">CÓMO COMPRAR</a>
+    </div>
+    <img src="https://placehold.co/720x900/dccfb8/121214?text=Nueva+colecci%C3%B3n" alt="Nueva colección R&amp;G" width="720" height="900">
+  </section>
+  <section class="section">
+    <h2>Categorías destacadas</h2>
+    <!-- [SECCIÓN: CATEGORÍAS] -->
+  <div class="cats" id="categorias"></div>
+  </section>
+  <section class="section">
+    <h2>Productos destacados</h2>
+    <!-- [SECCIÓN: DESTACADOS (precios en js/main.js)] -->
+  <div class="grid" id="destacados"></div>
+  </section>
+  <!-- [SECCIÓN: BANNER] -->
+  <section class="promo">
+    <h2>Renueva tu estilo con R&amp;G.</h2>
+    <a class="btn" href="catalogo.html">Ver catálogo</a>
+  </section>
+  <section class="section">
+    <h2>Retirar en tienda tiene ventajas</h2>
+    <!-- [SECCIÓN: BENEFICIOS] -->
+  <div class="three">
+      <article><h3>Sin costo de envío</h3><p>Retiras tu compra directamente en la tienda.</p></article>
+      <article><h3>Revisa antes de pagar</h3><p>Mira y confirma tus prendas al recibirlas.</p></article>
+      <article><h3>Atención directa</h3><p>Resolvemos tallas y dudas por WhatsApp.</p></article>
+    </div>
+  </section>
+  <section class="section" id="como-comprar">
+    <h2>Cómo comprar</h2>
+    <!-- [SECCIÓN: PASOS DE COMPRA] -->
+  <ol class="steps">
+      <li><h3>Elige</h3><p>Agrega productos y tallas al carrito.</p></li>
+      <li><h3>Envía</h3><p>Manda tu pedido por WhatsApp.</p></li>
+      <li><h3>Confirmamos</h3><p>Verificamos la disponibilidad y te avisamos.</p></li>
+      <li><h3>Retira</h3><p>Paga al retirar, o coordina Pago Móvil o Cashea por WhatsApp.</p></li>
+    </ol>
+  </section>
+  <section class="section">
+    <h2>Lo que dicen nuestros clientes</h2>
+    <div class="three">
+      <!-- [SECCIÓN: TESTIMONIOS (ejemplos: reemplazar)] -->
+  <blockquote><p>«Texto de ejemplo: me confirmaron la talla rápido y retiré sin esperas.»</p><cite>Cliente de ejemplo 1</cite></blockquote>
+      <blockquote><p>«Texto de ejemplo: la atención por WhatsApp fue clara y amable.»</p><cite>Cliente de ejemplo 2</cite></blockquote>
+      <blockquote><p>«Texto de ejemplo: la prenda era tal como la vi en el catálogo.»</p><cite>Cliente de ejemplo 3</cite></blockquote>
+    </div>
+  </section>
+  </main>
+  <!-- [SECCIÓN: FOOTER (textos, RIF, políticas)] -->
+  <footer class="footer" id="contacto">
+    <div>
+      <img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Logo R&amp;G">
+      <p><strong>Representaciones R&amp;G C.A.</strong><br>RIF: V-401705243</p>
+    </div>
+    <div>
+      <a href="index.html">Inicio</a>
+      <a href="catalogo.html">Catálogo</a>
+      <a href="index.html#como-comprar">Cómo comprar</a>
+      <a data-wa href="#">Escríbenos por WhatsApp</a>
+    </div>
+    <p id="politicas">Políticas: los pedidos están sujetos a confirmación de disponibilidad y la web no realiza cobros automáticos. Tus datos de contacto se usan solo para gestionar tu pedido.</p>
+    
+    <p id="Contacto">contacto: Si quieres um projecto como el de Reprecentaciones RyG contactanos al numero 47988567782 te esperamos!</p>
+  </footer>
+  <script src="js/main.js"></script>
+</body>
+</html>

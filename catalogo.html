@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catálogo | Representaciones R&amp;G</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- [SECCIÓN: BARRA SUPERIOR] -->
+  <p class="topbar">Compra online, retira en tienda. Te atendemos por WhatsApp.</p>
+  <!-- [SECCIÓN: HEADER Y MENÚ] -->
+  <header class="header">
+    <a href="index.html" class="logo"><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="R&amp;G" width="56" height="56"></a>
+    <nav aria-label="Principal">
+      <a href="index.html">Inicio</a>
+      <a href="catalogo.html">Catálogo</a>
+      <a href="catalogo.html?ver=ofertas">Ofertas</a>
+      <a href="#contacto">Contacto</a>
+    </nav>
+    <div class="actions">
+      <button class="cart-btn" type="button" data-open-cart aria-label="Abrir carrito">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="count" data-count>0</span>
+      </button>
+      <a class="btn small" href="catalogo.html">Ver catálogo</a>
+    </div>
+  </header>
+  <main>
+  <!-- [SECCIÓN: BANNER] -->
+  <section class="promo">
+    <h1>Nuestra colección</h1>
+  </section>
+  <section class="section">
+    <!-- [SECCIÓN: FILTROS Y ORDEN] -->
+  <div class="toolbar">
+      <div class="filters" role="group" aria-label="Categoría" id="filtros"></div>
+      <label>Ordenar
+        <select id="orden">
+          <option value="">Destacados</option>
+          <option value="asc">Precio: menor a mayor</option>
+          <option value="desc">Precio: mayor a menor</option>
+        </select>
+      </label>
+    </div>
+    <!-- [SECCIÓN: PRODUCTOS (se generan en js/main.js)] -->
+  <div class="grid" id="catalogo" aria-live="polite"></div>
+  </section>
+  </main>
+  <!-- [SECCIÓN: FOOTER (textos, RIF, políticas)] -->
+  <footer class="footer" id="contacto">
+    <div>
+      <img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Logo R&amp;G">
+      <p><strong>Representaciones R&amp;G C.A.</strong><br>RIF: V-401705243</p>
+    </div>
+    <div>
+      <a href="index.html">Inicio</a>
+      <a href="catalogo.html">Catálogo</a>
+      <a href="index.html#como-comprar">Cómo comprar</a>
+      <a data-wa href="#">Escríbenos por WhatsApp</a>
+    </div>
+    <p id="politicas">Políticas: los pedidos están sujetos a confirmación de disponibilidad y la web no realiza cobros automáticos. Tus datos de contacto se usan solo para gestionar tu pedido.</p>
+    <p id="Contacto">Contacto: si quieres um projecto como el de Reprecentaciones RyG contactanos al numero 47988567782 te esperamos!</p>
+  </footer>
+  <script src="js/main.js"></script>
+</body>
+</html>

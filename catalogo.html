@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Catálogo | Representaciones R&amp;G</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <!-- [SECCIÓN: BARRA SUPERIOR] -->
-  <p class="topbar">Compra online, retira en tienda. Te atendemos por WhatsApp.</p>
+  <p class="topbar">Compra online: retiro en tienda, motoboy o envío. Te atendemos por WhatsApp.</p>
   <!-- [SECCIÓN: HEADER Y MENÚ] -->
   <header class="header">
     <a href="index.html" class="logo"><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="R&amp;G" width="56" height="56"></a>
@@ -29,31 +30,32 @@
     </div>
   </header>
   <main>
-  <!-- [SECCIÓN: BANNER] -->
-  <section class="promo">
-    <h1>Nuestra colección</h1>
-  </section>
-  <section class="section">
-    <!-- [SECCIÓN: FILTROS Y ORDEN] -->
-  <div class="toolbar">
-      <div class="filters" role="group" aria-label="Categoría" id="filtros"></div>
-      <label>Ordenar
-        <select id="orden">
-          <option value="">Destacados</option>
-          <option value="asc">Precio: menor a mayor</option>
-          <option value="desc">Precio: mayor a menor</option>
-        </select>
-      </label>
-    </div>
-    <!-- [SECCIÓN: PRODUCTOS (se generan en js/main.js)] -->
-  <div class="grid" id="catalogo" aria-live="polite"></div>
-  </section>
+    <p id="estado" class="estado" role="status"></p>
+    <!-- [SECCIÓN: BANNER] -->
+    <section class="promo">
+      <h1>Nuestra colección</h1>
+    </section>
+    <section class="section">
+      <!-- [SECCIÓN: FILTROS Y ORDEN] -->
+      <div class="toolbar">
+        <div class="filters" role="group" aria-label="Categoría" id="filtros"></div>
+        <label>Ordenar
+          <select id="orden">
+            <option value="">Destacados</option>
+            <option value="asc">Precio: menor a mayor</option>
+            <option value="desc">Precio: mayor a menor</option>
+          </select>
+        </label>
+      </div>
+      <!-- [SECCIÓN: PRODUCTOS (se generan en js/main.js)] -->
+      <div class="grid" id="catalogo" aria-live="polite"></div>
+    </section>
   </main>
   <!-- [SECCIÓN: FOOTER (textos, RIF, políticas)] -->
   <footer class="footer" id="contacto">
     <div>
       <img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Logo R&amp;G">
-      <p><strong>Representaciones R&amp;G C.A.</strong><br>RIF: V-401705243</p>
+      <p><strong>Representaciones R&amp;G C.A.</strong><br>RIF: J-401705243</p>
     </div>
     <div>
       <a href="index.html">Inicio</a>
@@ -62,8 +64,10 @@
       <a data-wa href="#">Escríbenos por WhatsApp</a>
     </div>
     <p id="politicas">Políticas: los pedidos están sujetos a confirmación de disponibilidad y la web no realiza cobros automáticos. Tus datos de contacto se usan solo para gestionar tu pedido.</p>
-    <p id="Contacto">Contacto: si quieres um projecto como el de Reprecentaciones RyG contactanos al numero 47988567782 te esperamos!</p>
+    <!-- [SECCIÓN: CRÉDITO DEL DESARROLLADOR] (contacto aparte: los pedidos usan data-wa) -->
+    <p class="credito">Sitio web desarrollado por: <a href="https://wa.me/5547988567782" target="_blank" rel="noopener noreferrer">+55 47 98856-7782</a></p>
   </footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

@@ -13,78 +13,90 @@
   <main class="admin" id="admin">
     <!-- [SECCIÓN: ENCABEZADO] -->
     <h1>Panel R&amp;G</h1>
-    <p class="muted">Representaciones R&amp;G C.A. · RIF: V-401705243</p>
+    <p class="muted">Representaciones R&amp;G C.A. · RIF: J-401705243</p>
     <p><a href="index.html"><u>Volver a la tienda</u></a></p>
-    <!-- [SECCIÓN: ACCESO CON PIN] (se configura en js/main.js; no es seguridad de servidor) -->
+    <!-- [SECCIÓN: ACCESO CON CORREO] (Supabase Auth) -->
     <form id="acceso">
-      <label>PIN <input id="pin" type="password" required></label>
-      <button class="btn">Entrar</button>
+      <label>Correo <input id="email" type="email" required autocomplete="username"></label>
+      <label>Contraseña <input id="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn">Iniciar sesión</button>
     </form>
-    <!-- [SECCIÓN: PANEL DEL DUEÑO] -->
     <div id="panel" hidden>
-      <div class="admin-grid">
-        <div class="admin-col-form">
-          <!-- [SECCIÓN: TASA DEL DÓLAR] -->
-          <form id="cambiar-tasa">
-            <label>Tasa (Bs. por 1 USD) <input id="tasa" type="number" inputmode="decimal" min="0.0001" step="0.0001" required></label>
-            <button class="btn">Guardar tasa</button>
-          </form>
-          <!-- [SECCIÓN: CATEGORÍAS] -->
-          <form id="categoria">
-            <fieldset>
-              <legend id="titulo-cat">Nueva categoría</legend>
-              <input type="hidden" name="actual">
-              <label>Nombre visible <input name="nombre" required maxlength="30"></label>
-              <label>Identificador (opcional) <input name="slug" placeholder="calzado" autocapitalize="off"></label>
-              <label>Portada (opcional) <input name="portada" placeholder="assets/img/calzado.jpg" autocapitalize="off"></label>
-              <div class="acciones"><button class="btn">Guardar categoría</button><button type="button" class="btn ghost" id="cancelar-cat">Cancelar</button></div>
-            </fieldset>
-          </form>
-          <!-- [SECCIÓN: CREAR Y EDITAR PRODUCTO] -->
-          <form id="producto">
-            <fieldset>
-              <legend id="titulo-form">Nuevo producto</legend>
-              <input type="hidden" name="id">
-              <label>Nombre <input name="nombre" required maxlength="60"></label>
-              <label>Categoría <select name="categoria"><option value="damas">Damas</option><option value="caballeros">Caballeros</option><option value="accesorios">Accesorios</option></select></label>
-              <label>Tallas (separadas por coma) <input name="tallas" required placeholder="S, M, L"></label>
-              <label>Precio USD <input name="precio" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
-              <label class="check"><input name="oferta" type="checkbox"> Oferta activa</label>
-              <label>Precio de oferta USD <input name="precioOferta" type="number" inputmode="decimal" min="0" step="0.01"></label>
-              <label class="check"><input name="destacado" type="checkbox"> Destacado en Inicio</label>
-              <label class="check"><input name="nuevo" type="checkbox"> Novedad</label>
-              <label>Foto (ruta recomendada) <input name="foto" placeholder="assets/img/blusa-aura.jpg" autocapitalize="off"></label>
-              <label>O elegir un archivo del equipo <input id="archivo" type="file" accept="image/*"></label>
-              <small class="muted">Los archivos se guardan dentro del navegador (unos 5 MB en total). Para muchas fotos usa rutas assets/img/.</small>
-              <img id="previa" alt="Vista previa de la foto" hidden>
-              <p id="vista" class="price"></p>
-              <div class="acciones"><button class="btn">Guardar producto</button><button type="button" class="btn ghost" id="cancelar">Cancelar</button></div>
-            </fieldset>
-          </form>
-        </div>
-        <div class="admin-col-list">
-          <!-- [SECCIÓN: LISTA DE CATEGORÍAS] -->
-          <h2>Categorías</h2>
-          <ul id="lista-cat"></ul>
-          <!-- [SECCIÓN: LISTA DE PRODUCTOS] -->
-          <h2>Productos</h2>
-          <ul id="lista"></ul>
-          <!-- [SECCIÓN: RESPALDO Y PUBLICACIÓN] -->
-          <h2>Respaldo y publicación</h2>
-          <div class="acciones">
-            <button type="button" class="btn" id="exportar">Exportar JSON</button>
-            <label class="btn ghost archivo">Importar JSON <input id="importar" type="file" accept=".json,application/json"></label>
-            <button type="button" class="btn ghost" id="restablecer">Restablecer catálogo inicial</button>
-          </div>
-          <textarea id="codigo" readonly aria-label="Bloque para publicar en js/main.js"></textarea>
-          <button type="button" class="btn" id="copiar">Copiar bloque para js/main.js</button>
-        </div>
+      <!-- [SECCIÓN: SESIÓN] -->
+      <div class="sesion">
+        <p><span class="muted">Sesión iniciada como</span><br><strong id="correo"></strong></p>
+        <button type="button" class="btn ghost" id="salir">Cerrar sesión</button>
       </div>
+      <!-- [SECCIÓN: TASA DE CAMBIO] -->
+      <section class="bloque b1">
+        <header><h2>1. Tasa de cambio</h2><p class="muted">Bolívares por 1 USD; actualiza los precios en Bs. de la tienda.</p></header>
+        <form id="cambiar-tasa">
+          <label>Tasa (Bs. por 1 USD) <input id="tasa" type="number" inputmode="decimal" min="0.0001" step="0.0001" required></label>
+          <button class="btn">Guardar tasa</button>
+        </form>
+      </section>
+      <!-- [SECCIÓN: CATEGORÍAS] -->
+      <section class="bloque b2">
+        <header><h2>2. Categorías</h2><p class="muted">Crea secciones para la tienda. Solo Novedades y Ofertas son fijas.</p></header>
+        <form id="categoria">
+          <fieldset>
+            <legend id="titulo-cat">Nueva categoría</legend>
+            <input type="hidden" name="actual">
+            <label>Nombre visible <input name="nombre" required maxlength="30"></label>
+            <label>Identificador (opcional) <input name="slug" placeholder="calzado" autocapitalize="off"></label>
+            <label>Portada (opcional) <input name="portada" placeholder="https://… o assets/img/…" autocapitalize="off"></label>
+            <div class="acciones"><button class="btn">Guardar categoría</button><button type="button" class="btn ghost" id="cancelar-cat">Cancelar</button></div>
+          </fieldset>
+        </form>
+        <ul id="lista-cat"></ul>
+      </section>
+      <!-- [SECCIÓN: PRODUCTOS] -->
+      <section class="bloque b3">
+        <header><h2>3. Productos</h2><p class="muted">Completa los cuatro grupos y pulsa «Guardar producto».</p></header>
+        <form id="producto">
+          <h3 id="titulo-form">Nuevo producto</h3>
+          <input type="hidden" name="id">
+          <fieldset><legend>Datos básicos</legend>
+            <label>Nombre <input name="nombre" required maxlength="60"></label>
+            <label>Categoría <select name="categoria"></select></label>
+            <label>Tallas (separadas por coma) <input name="tallas" required placeholder="S, M, L"></label>
+            <label>Colores disponibles (separados por coma) <input name="colores" placeholder="Negro, Beige"></label>
+            <label>Cantidad disponible (stock; vacío = sin control) <input name="stock" type="number" inputmode="numeric" min="0" step="1"></label>
+          </fieldset>
+          <fieldset><legend>Precios y oferta</legend>
+            <label>Precio USD <input name="precio" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+            <label class="check"><input name="oferta" type="checkbox"> Oferta activa</label>
+            <label>Precio de oferta USD <input name="precioOferta" type="number" inputmode="decimal" step="0.01" min="0"></label>
+            <p id="vista" class="price"></p>
+          </fieldset>
+          <fieldset><legend>Etiquetas</legend>
+            <label class="check"><input name="destacado" type="checkbox"> Destacado en Inicio</label>
+            <label class="check"><input name="nuevo" type="checkbox"> Novedad</label>
+          </fieldset>
+          <fieldset><legend>Foto</legend>
+            <label>Dirección de la foto <input name="foto" placeholder="Se llena al subir un archivo" autocapitalize="off"></label>
+            <label>Subir desde el equipo <input id="archivo" type="file" accept="image/*"></label>
+            <img id="previa" alt="Vista previa de la foto" hidden>
+          </fieldset>
+          <div class="acciones"><button class="btn">Guardar producto</button><button type="button" class="btn ghost" id="cancelar">Cancelar</button></div>
+        </form>
+        <ul id="lista"></ul>
+      </section>
+      <!-- [SECCIÓN: RESPALDO Y MANTENIMIENTO] -->
+      <section class="bloque b4">
+        <header><h2>4. Respaldo y mantenimiento</h2><p class="muted">Exporta una copia antes de hacer cambios grandes.</p></header>
+        <div class="acciones">
+          <button type="button" class="btn" id="exportar">Exportar JSON</button>
+          <label class="btn ghost archivo">Importar JSON <input id="importar" type="file" accept=".json,application/json"></label>
+          <button type="button" class="btn ghost" id="restablecer">Cargar catálogo inicial</button>
+        </div>
+      </section>
     </div>
     <p id="estado" class="estado" role="status"></p>
   </main>
   <!-- [SECCIÓN: FOOTER] -->
-  <footer class="footer"><div><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Representaciones R&amp;G C.A."><p>Representaciones R&amp;G C.A.<br>RIF: V-401705243</p></div></footer>
+  <footer class="footer"><div><img src="assets/img/logo-rg.png" onerror="this.onerror=null;this.src='assets/img/logo-rg.jpg'" alt="Representaciones R&amp;G C.A."><p>Representaciones R&amp;G C.A.<br>RIF: J-401705243</p></div></footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

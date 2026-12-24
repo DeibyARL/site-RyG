@@ -1,20 +1,21 @@
 // [MÓDULO: CONFIGURACIÓN EDITABLE]
+// >>> CAMBIA AQUÍ TU WHATSAPP (58 + número sin el 0 inicial, sin +) <<<
 const WHATSAPP = '584120000000';  // código de país + número, sin "+"
-const TASA_INICIAL = 948.9664;    // Bs. por 1 USD (BCV, fecha valor 23/12/2026)
-const PIN_ADMIN = '2468';         // Cámbialo. Es local/frontend, NO es seguridad de servidor.
-const PRODUCTOS_PUBLICADOS = null; // Reemplaza TASA_INICIAL y esta línea con el bloque de admin.html
-const CATEGORIAS_PUBLICADAS = null; // también se reemplaza con el bloque de admin.html
+const TASA_INICIAL = 948.9664;    // solo se usa si la tabla config está vacía
+const SUPABASE_URL = 'https://ovtqvboqqrxvmccthebx.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_qC4CgO-rOHnyW-BUDfRLKg_aKFptQe8'; // clave pública
+const db = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const CLAVE = 'rg_carrito';
 
 // [MÓDULO: CATEGORÍAS BASE] (novedades y ofertas se llenan con las casillas de cada producto)
-const CATEGORIAS_INICIALES = ['Damas', 'Caballeros', 'Accesorios', 'Novedades', 'Ofertas']
-  .map(nombre => ({ id: nombre.toLowerCase(), nombre, portada: '' }));
+const CATEGORIAS_INICIALES = ['Damas', 'Caballeros', 'Niños', 'Accesorios', 'Novedades', 'Ofertas']
+  .map(nombre => ({ id: nombre.toLowerCase().replace('ñ', 'n'), nombre, portada: '' }));
 const VIRTUALES = ['novedades', 'ofertas'];
 
 // [MÓDULO: CATÁLOGO INICIAL]
 const ROPA = ['S', 'M', 'L', 'XL'], PANTALON = ['28', '30', '32', '34', '36'];
 const P = (id, nombre, precio, categoria, tallas, extra = {}) =>
-  ({ id, nombre, precio, categoria, tallas, oferta: false, precioOferta: 0, destacado: false, nuevo: false, foto: '', ...extra });
+  ({ id, nombre, precio, categoria, tallas, oferta: false, precioOferta: 0, destacado: false, nuevo: false, foto: '', colores: [], stock: null, ...extra });
 const CATALOGO_INICIAL = [
   P(1, 'Blusa Aura', 22, 'damas', ROPA, { destacado: true, nuevo: true }),
   P(2, 'Vestido Siena', 38, 'damas', ROPA, { destacado: true, nuevo: true }),
@@ -26,32 +27,80 @@ const CATALOGO_INICIAL = [
   P(8, 'Cinturón Classic', 18, 'accesorios', ['S/M', 'L/XL'], { oferta: true })
 ];
 
-// [MÓDULO: ALMACENAMIENTO, TASA Y VALIDACIÓN]
+// [MÓDULO: ALMACENAMIENTO LOCAL (solo carrito y datos del cliente)]
 const guardado = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const escribir = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const huella = JSON.stringify([TASA_INICIAL, PRODUCTOS_PUBLICADOS, ...(CATEGORIAS_PUBLICADAS ? [CATEGORIAS_PUBLICADAS] : [])]);
-if (guardado('rg_version') !== huella) {
-  try { localStorage.removeItem('tasa_usd_bs'); localStorage.removeItem('rg_productos'); localStorage.removeItem('rg_categorias'); } catch {}
-  escribir('rg_version', huella);
+
+// [MÓDULO: DATOS EN SUPABASE]
+let PRODUCTOS = [], CATEGORIAS = CATEGORIAS_INICIALES, tasa = TASA_INICIAL, cargado = false;
+const SLUG_OK = /^[a-z0-9-]+$/;
+// Solo https:// (máx. 500 caracteres) o imágenes dentro de assets/img/. Nunca base64.
+const FOTO_OK = /^(https:\/\/[^\s"'<>\\]+|assets\/img\/[^"'<>\\?#]+\.(jpe?g|png|webp|gif|avif))?$/i;
+const fotoOk = s => typeof s === 'string' && s.length <= 500 && !s.includes('..') && FOTO_OK.test(s);
+const texto = (s, max) => typeof s === 'string' && s.trim().length > 0 && s.length <= max;
+const cargaImagen = url => !url || new Promise(listo => {
+  const img = new Image();
+  img.onload = () => listo(true);
+  img.onerror = () => listo(false);
+  img.src = url;
+});
+const deFila = r => {
+  const stockNum = r.stock == null ? null : Number(r.stock);
+  return {
+    id: Number(r.id),
+    nombre: r.nombre,
+    precio: Number(r.precio),
+    categoria: r.categoria,
+    tallas: r.tallas?.length ? r.tallas : ['Única'],
+    oferta: !!r.oferta,
+    precioOferta: Number(r.precio_oferta) || 0,
+    destacado: !!r.destacado,
+    nuevo: !!r.nuevo,
+    foto: fotoOk(r.foto_url || '') ? r.foto_url || '' : '',
+    fotoInvalida: !fotoOk(r.foto_url || ''),
+    colores: Array.isArray(r.colores) ? r.colores.map(String) : [],
+    stock: Number.isFinite(stockNum) && stockNum >= 0 ? Math.trunc(stockNum) : null
+  };
+};
+const aFila = ({ foto, precioOferta, fotoInvalida, ...p }) => ({ ...p, precio_oferta: precioOferta || null, foto_url: foto || '' });
+async function pedir(consulta) {
+  const { data, error } = await consulta;
+  if (error) throw error;
+  return data;
 }
-const FOTO_OK = /^(assets\/img\/[^"'<>\\]+|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+)?$/;
-const validasCat = l => Array.isArray(l) && new Set(l.map(c => c?.id)).size === l.length &&
-  CATEGORIAS_INICIALES.every(b => l.some(c => c?.id === b.id)) && l.every(c =>
-  c && /^[a-z0-9-]+$/.test(c.id) && c.id !== 'todas' && typeof c.nombre === 'string' && c.nombre.trim() &&
-  typeof c.portada === 'string' && FOTO_OK.test(c.portada));
-const baseCat = CATEGORIAS_PUBLICADAS ?? CATEGORIAS_INICIALES;
-const localCat = guardado('rg_categorias', baseCat);
-let CATEGORIAS = validasCat(localCat) ? localCat : baseCat;
-const valido = (l, cats = CATEGORIAS) => Array.isArray(l) && new Set(l.map(p => p?.id)).size === l.length && l.every(p =>
-  p && Number.isSafeInteger(p.id) && typeof p.nombre === 'string' && p.nombre.trim() &&
-  p.precio > 0 && typeof p.precio === 'number' && !VIRTUALES.includes(p.categoria) && cats.some(c => c.id === p.categoria) &&
-  Array.isArray(p.tallas) && p.tallas.length && p.tallas.every(t => typeof t === 'string') &&
-  typeof p.foto === 'string' && FOTO_OK.test(p.foto) &&
-  (!p.precioOferta || (typeof p.precioOferta === 'number' && p.precioOferta > 0 && p.precioOferta < p.precio)));
-const base = PRODUCTOS_PUBLICADOS ?? CATALOGO_INICIAL;
-const local = guardado('rg_productos', base);
-let PRODUCTOS = valido(local) ? local : base;
-let tasa = Number(guardado('tasa_usd_bs', TASA_INICIAL)) || TASA_INICIAL;
+async function cargar() {
+  if (!db) throw new Error('network: no cargó la librería de Supabase');
+  const [config, cats, prods] = await Promise.all([
+    pedir(db.from('config').select('tasa_usd_bs').eq('id', 1).maybeSingle()),
+    pedir(db.from('categorias').select('id,nombre,portada')),
+    pedir(db.from('productos').select('*').order('id'))
+  ]);
+  tasa = Number(config?.tasa_usd_bs) || TASA_INICIAL;
+  const mapa = new Map(CATEGORIAS_INICIALES.filter(c => VIRTUALES.includes(c.id)).map(c => [c.id, c]));
+  cats.filter(c => SLUG_OK.test(c.id)).forEach(c => mapa.set(c.id, { id: c.id, nombre: c.nombre, portada: fotoOk(c.portada || '') ? c.portada || '' : '' }));
+  const orden = c => { const i = CATEGORIAS_INICIALES.findIndex(b => b.id === c.id); return i < 0 ? 3.5 : i; };
+  CATEGORIAS = [...mapa.values()].sort((a, b) => orden(a) - orden(b));
+  PRODUCTOS = prods.map(deFila);
+  cargado = true;
+}
+function mensajeError(e) {
+  const t = `${e.message} ${e.code || ''}`;
+  if (/failed to fetch|network/i.test(t)) return `Sin conexión con Supabase: ${e.message}`;
+  const pista = /23505|duplicate/i.test(t) ? 'Ese identificador ya existe.'
+    : /42501|row-level/i.test(t) ? 'Supabase bloqueó el cambio por las reglas RLS.'
+    : /jwt|expired/i.test(t) ? 'Tu sesión expiró: cierra sesión y vuelve a entrar.'
+    : /23503/.test(t) ? 'La categoría está en uso o no existe.'
+    : /23514|22P02|23502/.test(t) ? 'El formato de algún dato no es válido.' : 'No se pudo completar.';
+  return `${pista} Detalle: ${e.message}${e.code ? ` (código ${e.code})` : ''}`;
+}
+const validasCat = l => Array.isArray(l) && l.every(c => c && texto(c.id, 40) && SLUG_OK.test(c.id) && c.id !== 'todas' &&
+  texto(c.nombre, 40) && fotoOk(c.portada || ''));
+const valido = (l, cats = CATEGORIAS) => Array.isArray(l) && l.every(p =>
+  p && Number.isSafeInteger(p.id) && texto(p.nombre, 60) && Number.isFinite(p.precio) && p.precio > 0 &&
+  !VIRTUALES.includes(p.categoria) && cats.some(c => c.id === p.categoria) &&
+  Array.isArray(p.tallas) && p.tallas.length > 0 && p.tallas.every(t => texto(t, 15)) && fotoOk(p.foto || '') &&
+  (!p.precioOferta || (p.precioOferta > 0 && p.precioOferta < p.precio)) &&
+  (p.colores ?? []).every(x => texto(x, 20)) && (p.stock == null || (Number.isInteger(p.stock) && p.stock >= 0)));
 const precio = p => p.oferta && p.precioOferta > 0 ? p.precioOferta : p.precio;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const relleno = n => `https://placehold.co/600x750/E9E0D4/292622?text=${encodeURIComponent(n)}`;
@@ -62,6 +111,7 @@ document.addEventListener('error', e => {
 }, true);
 
 const $ = (s, c = document) => c.querySelector(s);
+const aviso = t => { const e = $('#estado'); if (e) e.textContent = t; };
 const dinero = (n, t = tasa) => `$${n.toFixed(2)} · Bs. ${(n * t).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const buscar = id => PRODUCTOS.find(p => p.id === id);
 
@@ -69,49 +119,109 @@ const buscar = id => PRODUCTOS.find(p => p.id === id);
 function leer() {
   try {
     const datos = JSON.parse(localStorage.getItem(CLAVE)) || [];
-    return datos.filter(i => buscar(i.id)?.tallas.includes(i.talla) && i.cantidad > 0);
+    // No se filtra por catálogo: un fallo de red nunca debe borrar artículos
+    return datos.filter(i => Number.isSafeInteger(i?.id) && typeof i.talla === 'string' && i.cantidad > 0);
   } catch { return []; }
 }
 let carrito = leer();
-const total = () => carrito.reduce((s, i) => s + precio(buscar(i.id)) * i.cantidad, 0);
+const disponible = i => {
+  const p = buscar(i.id);
+  return !!p && p.tallas.includes(i.talla) && (!p.colores.length || p.colores.includes(i.color));
+};
+const enCarrito = id => carrito.filter(i => i.id === id && disponible(i)).reduce((s, i) => s + i.cantidad, 0);
+const excede = p => p.stock != null && enCarrito(p.id) > p.stock;
+const hayCupo = p => p.stock == null || enCarrito(p.id) < p.stock;
+const total = () => carrito.filter(disponible).reduce((s, i) => s + precio(buscar(i.id)) * i.cantidad, 0);
 
 document.body.insertAdjacentHTML('beforeend', `
   <dialog class="drawer" aria-labelledby="titulo-carrito">
     <div class="row"><h2 id="titulo-carrito">Tu carrito</h2><button class="link" data-close>Cerrar</button></div>
     <div id="items"></div>
     <p class="row"><strong>Total</strong><span class="price" id="total"></span></p>
-    <label>Método de pago preferido
-      <select id="pago">
-        <option>Pago al retirar en tienda</option>
-        <option>Pago Móvil</option>
-        <option>Cashea</option>
-      </select>
-    </label>
-    <p class="muted">Los datos de Pago Móvil o las condiciones de Cashea se coordinan por WhatsApp después de confirmar stock.</p>
     <form id="cliente">
-      <label>Nombre completo <input name="nombre" required autocomplete="name" pattern=".*\\S+\\s+\\S+.*" title="Nombre y apellido"></label>
-      <label>Cédula <input name="cedula" required placeholder="V-12345678" pattern="\\s*[VEve]-?[0-9]{6,9}\\s*" title="Ejemplo: V-12345678 o E-12345678"></label>
-      <label>Teléfono <input name="telefono" type="tel" required placeholder="04121234567" autocomplete="tel-national" pattern="04[0-9]{2}-?[0-9]{7}" title="Ejemplo: 04121234567"></label>
-      <small class="muted">Estos datos se guardan en este dispositivo y se envían en tu pedido.</small>
+      <label>Nombre completo <input name="nombre" required autocomplete="name" pattern=".*\S+\s+\S+.*" title="Nombre y apellido"></label>
+      <label>Cédula <input name="cedula" required placeholder="V-12345678" pattern="\s*[VEve]-?[0-9]{6,9}\s*"></label>
+      <label>Teléfono <input name="telefono" type="tel" required placeholder="04121234567" pattern="04[0-9]{2}-?[0-9]{7}"></label>
+      <label>Entrega <select name="entrega" required><option value="">Elige una opción</option><option>Retiro en tienda</option><option>Motoboy</option><option>Agencia de envío</option></select></label>
+      <fieldset data-si="retiro"><p class="notice">Retira solo después de nuestra confirmación. Los pedidos con pago en efectivo se cancelan si no se retiran en 2 días.</p></fieldset>
+      <fieldset data-si="motoboy">
+        <label>¿Cuándo pagas? <select name="momento" required><option>Pago online</option><option>Pago al recibir</option></select></label>
+        <label>Dirección / zona <input name="direccion" required></label>
+        <label>Punto de referencia <input name="referencia" required></label>
+      </fieldset>
+      <fieldset data-si="agencia">
+        <label>Agencia <input name="agencia" list="agencias" required placeholder="Tealca, Zoom, MRW u otra"></label>
+        <datalist id="agencias"><option>Tealca</option><option>Zoom</option><option>MRW</option></datalist>
+        <label>Ciudad / estado <input name="ciudad" required></label>
+        <label>Sucursal o dirección <input name="sucursal" required></label>
+        <label>Nombre de quien recibe <input name="receptor" required></label>
+        <label>Cédula de quien recibe <input name="cedulaReceptor" required pattern="\s*[VEve]-?[0-9]{6,9}\s*" placeholder="V-12345678"></label>
+      </fieldset>
+      <label>Forma de pago <select name="pago" required></select></label>
+      <fieldset data-si="efectivo">
+        <label>Moneda del efectivo <select name="moneda" required><option value="">Elige Bs. o USD</option><option>Bs.</option><option>USD</option></select></label>
+        <label>¿Necesita cambio/vuelto? <select name="cambio" required><option value="">Elige Sí o No</option><option>Sí</option><option>No</option></select></label>
+        <fieldset data-si="cambio">
+          <label>¿Con cuánto paga? (en la moneda elegida) <input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+        </fieldset>
+      </fieldset>
+      <p id="datos-pago" class="notice"></p>
+      <small class="muted">Tus datos se guardan en este dispositivo y se envían en el pedido.</small>
     </form>
-    <p class="notice">Tu pedido estará sujeto a confirmación de disponibilidad. No se realizará ningún cobro automático.</p>
+    <p class="notice">Paga únicamente después de que confirmemos la disponibilidad. Esta web no realiza cobros automáticos.</p>
     <button class="btn" id="enviar">Enviar pedido por WhatsApp</button>
   </dialog>`);
 const drawer = $('.drawer');
 
-// [MÓDULO: DATOS DEL CLIENTE]
-const form = $('#cliente');
-Object.entries(guardado('rg_cliente', {})).forEach(([k, v]) => { if (form.elements[k]) form.elements[k].value = v; });
+// [MÓDULO: DATOS DE PAGO] (edita aquí cuentas y teléfonos)
+const PAGOS = {
+  'Pago Móvil BNC': ['Banco: BNC (0191)', 'Titular: Representaciones R&G', 'RIF: J-401705243', 'Teléfono: 0424-9078615', 'Cuenta (transferencia): 01910044812344021683'],
+  'Pago Móvil Banco de Venezuela': ['Banco: Banco de Venezuela (0102)', 'Titular: Representaciones R&G', 'RIF: J-401705243', 'Teléfono: 0424-9078615', 'Cuenta (transferencia): 01020476310001676912'],
+  'Binance USDT': ['Usuario: Representaciones RyG', 'ID Binance: 861168649'],
+  'Efectivo': []
+};
+
+// [MÓDULO: DATOS DEL CLIENTE, ENTREGA Y PAGO]
+const form = $('#cliente'), campos = form.elements;
+const previos = guardado('rg_cliente', {});
+const poner = () => Object.entries(previos).forEach(([k, v]) => { if (campos[k]) campos[k].value = v; });
 const cliente = () => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
-form.addEventListener('input', () => escribir('rg_cliente', cliente()));
+function actualizarEntrega() {
+  const entrega = campos.entrega.value;
+  const alRecibir = entrega === 'Motoboy' && campos.momento.value === 'Pago al recibir';
+  const opciones = Object.keys(PAGOS).filter(n => alRecibir ? n === 'Efectivo' : entrega === 'Retiro en tienda' || n !== 'Efectivo');
+  const elegido = campos.pago.value || previos.pago; // restaura el pago guardado
+  campos.pago.innerHTML = '<option value="">Elige una opción</option>' + opciones.map(n => `<option>${n}</option>`).join('');
+  campos.pago.value = opciones.includes(elegido) ? elegido : alRecibir ? 'Efectivo' : '';
+  const activos = { retiro: entrega === 'Retiro en tienda', motoboy: entrega === 'Motoboy', agencia: entrega === 'Agencia de envío', efectivo: campos.pago.value === 'Efectivo', cambio: campos.pago.value === 'Efectivo' && campos.cambio.value === 'Sí' };
+  form.querySelectorAll('[data-si]').forEach(el => {
+    const activo = activos[el.dataset.si];
+    el.hidden = !activo;
+    // Los campos ocultos no se validan ni se envían
+    el.disabled = !activo;
+  });
+  $('#datos-pago').textContent = (PAGOS[campos.pago.value] || []).join('\n');
+}
+poner(); actualizarEntrega();
+form.addEventListener('input', () => {
+  campos.monto.setCustomValidity('');
+  actualizarEntrega();
+  Object.assign(previos, cliente());
+  delete previos.cambio; delete previos.monto; // el vuelto se pregunta en cada pedido
+  escribir('rg_cliente', previos);
+});
 form.addEventListener('submit', e => e.preventDefault());
 
 function pintarCarrito() {
   $('#items').innerHTML = carrito.map((i, n) => {
+    if (!cargado) return '';
     const p = buscar(i.id);
+    if (!disponible(i)) return `<div class="item"><p>${esc(p?.nombre || 'Producto')} (talla ${esc(i.talla)}) ya no está disponible y no se incluirá en el pedido.</p>
+      <button class="link" data-del="${n}">Quitar</button></div>`;
     return `<div class="item">
       <div class="row"><strong>${esc(p.nombre)}</strong><span>${dinero(precio(p) * i.cantidad)}</span></div>
-      <p>Talla: ${esc(i.talla)}</p>
+      <p>Talla: ${esc(i.talla)}${i.color ? ` · Color: ${esc(i.color)}` : ''}</p>
+      ${excede(p) ? `<p class="notice">Solo quedan ${p.stock}. Reduce la cantidad para enviar el pedido.</p>` : ''}
       <div class="row">
         <span class="qty">
           <button data-n="${n}" data-d="-1" aria-label="Restar uno">−</button>
@@ -120,9 +230,11 @@ function pintarCarrito() {
         </span>
         <button class="link" data-del="${n}">Eliminar</button>
       </div></div>`;
-  }).join('') || '<p>Tu carrito está vacío. <a href="catalogo.html"><u>Ver catálogo</u></a></p>';
+  }).join('') || (carrito.length
+    ? '<p>No pudimos cargar el catálogo todavía. Tus artículos siguen guardados; recarga la página.</p>'
+    : '<p>Tu carrito está vacío. <a href="catalogo.html"><u>Ver catálogo</u></a></p>');
   $('#total').textContent = dinero(total());
-  $('#enviar').disabled = !carrito.length;
+  $('#enviar').disabled = !cargado || !carrito.some(disponible) || PRODUCTOS.some(excede);
   document.querySelectorAll('[data-count]').forEach(e =>
     e.textContent = carrito.reduce((s, i) => s + i.cantidad, 0));
 }
@@ -139,26 +251,17 @@ const tarjeta = p => `
     ${p.oferta ? '<span class="tag">Oferta</span>' : ''}
     ${precio(p) < p.precio ? `<s class="antes">${dinero(p.precio)}</s>` : ''}
     <p class="price">${dinero(precio(p))}</p>
-    <select aria-label="Talla de ${esc(p.nombre)}">
+    <small class="muted">${p.colores.length ? `Colores: ${esc(p.colores.join(', '))}<br>` : ''}${p.stock != null ? `Disponibles: ${p.stock}` : 'Disponibilidad por confirmar'}</small>
+    <select class="talla" aria-label="Talla de ${esc(p.nombre)}">
       ${p.tallas.length > 1 ? '<option value="">Elige tu talla</option>' : ''}
       ${p.tallas.map(t => `<option>${esc(t)}</option>`).join('')}
     </select>
-    <button class="btn" data-add="${p.id}">Agregar al carrito</button>
+    ${p.colores.length ? `<select class="color" aria-label="Color de ${esc(p.nombre)}">${p.colores.length > 1 ? '<option value="">Elige el color</option>' : ''}${p.colores.map(x => `<option>${esc(x)}</option>`).join('')}</select>` : ''}
+    <button class="btn" data-add="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>${p.stock === 0 ? 'Agotado' : 'Agregar al carrito'}</button>
   </article>`;
 
-const destacados = $('#destacados');
-if (destacados) destacados.innerHTML = PRODUCTOS.filter(p => p.destacado).map(tarjeta).join('');
-
+let filtro = 'todas';
 const catalogo = $('#catalogo');
-let filtro = new URLSearchParams(location.search).get('ver');
-if (!CATEGORIAS.some(c => c.id === filtro)) filtro = 'todas';
-// Portadas en Inicio y botones de filtro
-const portadas = $('#categorias');
-if (portadas) portadas.innerHTML = CATEGORIAS.map(c => `
-  <a href="catalogo.html?ver=${c.id}"><img src="${esc(c.portada || relleno(c.nombre))}" data-nombre="${esc(c.nombre)}" alt="" loading="lazy"><span>${esc(c.nombre)}</span></a>`).join('');
-const filtros = $('#filtros');
-if (filtros) filtros.innerHTML = [{ id: 'todas', nombre: 'Todas' }, ...CATEGORIAS]
-  .map(c => `<button type="button" data-filter="${c.id}">${esc(c.nombre)}</button>`).join('');
 function pintarCatalogo() {
   const lista = PRODUCTOS.filter(p =>
     filtro === 'ofertas' ? p.oferta :
@@ -166,13 +269,27 @@ function pintarCatalogo() {
     filtro === 'todas' || p.categoria === filtro);
   const orden = $('#orden').value;
   if (orden) lista.sort((a, b) => orden === 'asc' ? precio(a) - precio(b) : precio(b) - precio(a));
-  catalogo.innerHTML = lista.map(tarjeta).join('') || '<p>No hay productos aquí. Pulsa «Todas».</p>';
-  document.querySelectorAll('[data-filter]').forEach(b =>
-    b.setAttribute('aria-pressed', b.dataset.filter === filtro));
+  catalogo.innerHTML = lista.map(tarjeta).join('') || '<p>No hay productos en esta categoría.</p>';
+  document.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.filter === filtro));
 }
-if (catalogo) {
-  $('#orden').addEventListener('change', pintarCatalogo);
-  pintarCatalogo();
+async function iniciarTienda() {
+  aviso('Cargando catálogo…');
+  try { await cargar(); } catch (e) { return aviso(mensajeError(e) + ' Recarga la página.'); }
+  aviso('');
+  const destacados = $('#destacados'), portadas = $('#categorias');
+  if (destacados) destacados.innerHTML = PRODUCTOS.filter(p => p.destacado).map(tarjeta).join('');
+  if (portadas) portadas.innerHTML = CATEGORIAS.map(c => `
+    <a href="catalogo.html?ver=${c.id}"><img src="${esc(c.portada || relleno(c.nombre))}" data-nombre="${esc(c.nombre)}" alt="" loading="lazy"><span>${esc(c.nombre)}</span></a>`).join('');
+  if (catalogo) {
+    const ver = new URLSearchParams(location.search).get('ver');
+    if (CATEGORIAS.some(c => c.id === ver)) filtro = ver;
+    $('#filtros').innerHTML = [{ id: 'todas', nombre: 'Todas' }, ...CATEGORIAS]
+      .map(c => `<button type="button" data-filter="${c.id}">${esc(c.nombre)}</button>`).join('');
+    $('#orden').addEventListener('change', pintarCatalogo);
+    pintarCatalogo();
+  }
+  carrito = leer();
+  pintarCarrito();
 }
 
 // [MÓDULO: EVENTOS Y WHATSAPP]
@@ -185,37 +302,66 @@ document.addEventListener('click', e => {
   if (b.dataset.filter) { filtro = b.dataset.filter; pintarCatalogo(); }
   if (b.dataset.add) {
     const id = Number(b.dataset.add);
-    const select = $('select', b.closest('.product'));
-    if (!select.value) {
-      select.setCustomValidity('Elige una talla');
-      select.reportValidity();
-      select.onchange = () => select.setCustomValidity('');
-      return;
+    const p = buscar(id);
+    if (!p) return;
+    const tarjetaEl = b.closest('.product');
+    const talla = $('.talla', tarjetaEl), color = $('.color', tarjetaEl);
+    for (const s of [talla, color]) {
+      if (s && !s.value) {
+        s.setCustomValidity('Elige una opción');
+        s.reportValidity();
+        s.onchange = () => s.setCustomValidity('');
+        return;
+      }
     }
-    const item = carrito.find(i => i.id === id && i.talla === select.value);
-    item ? item.cantidad++ : carrito.push({ id, talla: select.value, cantidad: 1 });
-    guardar();
+    if (hayCupo(p)) {
+      const item = carrito.find(i => i.id === id && i.talla === talla.value && (i.color || '') === (color?.value || ''));
+      item ? item.cantidad++ : carrito.push({ id, talla: talla.value, color: color?.value || '', cantidad: 1 });
+      guardar();
+    } else {
+      aviso(`Ya tienes en el carrito todas las unidades disponibles (${p.stock}).`);
+    }
     drawer.showModal();
   }
   if (b.dataset.d) {
     const n = Number(b.dataset.n);
+    if (!carrito[n]) return;
+    const p = buscar(carrito[n].id);
+    if (Number(b.dataset.d) > 0 && p && !hayCupo(p)) {
+      aviso(`No hay más unidades disponibles (${p.stock}).`);
+      return;
+    }
     carrito[n].cantidad += Number(b.dataset.d);
     if (carrito[n].cantidad < 1) carrito.splice(n, 1);
     guardar();
   }
   if (b.dataset.del) { carrito.splice(Number(b.dataset.del), 1); guardar(); }
-  if (b.id === 'enviar' && carrito.length) {
+  if (b.id === 'enviar' && cargado && carrito.some(disponible) && !PRODUCTOS.some(excede)) {
+    actualizarEntrega();
     if (!form.reportValidity()) return;
     const c = cliente();
-    const lineas = carrito.map(i => {
+    const debe = c.moneda === 'USD' ? total() : total() * tasa;
+    const corto = c.pago === 'Efectivo' && c.cambio === 'Sí' && Number(c.monto) < Number(debe.toFixed(2));
+    campos.monto.setCustomValidity(corto ? `El monto debe cubrir el total (${debe.toFixed(2)} ${c.moneda}).` : '');
+    if (corto && !campos.monto.reportValidity()) return;
+    const lineas = carrito.filter(disponible).map(i => {
       const p = buscar(i.id);
-      return `• ${i.cantidad} x ${p.nombre} (talla ${i.talla}): ${dinero(precio(p) * i.cantidad)}`;
+      return `• ${i.cantidad} x ${p.nombre} (talla ${i.talla}${i.color ? `, color ${i.color}` : ''}): ${dinero(precio(p) * i.cantidad)}`;
     });
-    const mensaje = ['Hola, R&G. Quiero hacer este pedido para retirar en tienda:', '',
-      `Nombre: ${c.nombre}`, `Cédula: ${c.cedula.toUpperCase()}`, `Teléfono: ${c.telefono}`, '', ...lineas, '',
-      `Total estimado: ${dinero(total())}`, `Pago preferido: ${$('#pago').value}`, '',
-      'Entiendo que no hay cobro automático.',
-      'Quedo atento(a) a la confirmación de disponibilidad.'].join('\n');
+    const entrega = {
+      'Retiro en tienda': ['Retiro solo tras confirmación. Pedidos en efectivo se cancelan si no se retiran en 2 días.'],
+      'Motoboy': [`Momento del pago: ${c.momento || ''}`, `Dirección/zona: ${c.direccion || ''}`, `Referencia: ${c.referencia || ''}`],
+      'Agencia de envío': [`Agencia: ${c.agencia || ''}`, `Ciudad/estado: ${c.ciudad || ''}`, `Sucursal/dirección: ${c.sucursal || ''}`, `Recibe: ${c.receptor || ''}`, `Cédula de quien recibe: ${(c.cedulaReceptor || '').toUpperCase()}`]
+    }[c.entrega] || [];
+    const datosPago = PAGOS[c.pago] || [];
+    const mensaje = ['Hola, Representaciones R&G C.A. (RIF J-401705243). Quiero hacer este pedido:', '',
+      '*CLIENTE*', `Nombre: ${c.nombre}`, `Cédula: ${c.cedula.toUpperCase()}`, `Teléfono: ${c.telefono}`, '',
+      '*PRODUCTOS*', ...lineas, `Total estimado: ${dinero(total())}`, '',
+      `*ENTREGA: ${c.entrega}*`, ...entrega, '',
+      `*PAGO: ${c.pago}${c.moneda ? ` en ${c.moneda}` : ''}*`, ...datosPago,
+      ...(c.cambio ? [`Necesita cambio/vuelto: ${c.cambio}`] : []),
+      ...(c.monto ? [`Paga con: ${c.moneda} ${Number(c.monto).toFixed(2)}`] : []), '',
+      'Espero la confirmación de disponibilidad antes de pagar.'].join('\n');
     window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener');
   }
 });
@@ -241,70 +387,158 @@ function ajustar() {
 }
 
 // [MÓDULO: PANEL DEL DUEÑO (admin.html)]
-addEventListener('storage', e => { if (['tasa_usd_bs', 'rg_productos', 'rg_categorias'].includes(e.key)) location.reload(); });
-if ($('#admin')) iniciarAdmin();
+if ($('#admin')) iniciarAdmin(); else iniciarTienda();
 function iniciarAdmin() {
-  const f = $('#producto'), c = f.elements;
-  const aviso = t => $('#estado').textContent = t;
-  const guardar = (lista, t = tasa, cats = CATEGORIAS) => {
-    if (!validasCat(cats) || !valido(lista, cats)) { aviso('Datos no válidos: revisa precios (la oferta debe ser menor), tallas y foto.'); return false; }
-    if (!escribir('rg_categorias', cats) || !escribir('rg_productos', lista) || !escribir('tasa_usd_bs', t)) {
-      escribir('rg_categorias', CATEGORIAS);
-      escribir('rg_productos', PRODUCTOS);
-      aviso('No se pudo guardar: el almacenamiento está lleno o bloqueado. Usa rutas assets/img/.');
-      return false;
-    }
-    PRODUCTOS = lista; tasa = t; CATEGORIAS = cats; pintar();
-    aviso('Guardado en este navegador. Falta publicar para que lo vean los clientes.');
-    return true;
-  };
+  const f = $('#producto'), c = f.elements, fc = $('#categoria'), k = fc.elements;
+  let ocupado = false;
+  const mostrar = dentro => { $('#acceso').hidden = dentro; $('#panel').hidden = !dentro; };
+  const sesion = s => $('#correo').textContent = s?.user?.email || '';
   function pintar() {
     $('#tasa').value = tasa;
-    $('#lista').innerHTML = PRODUCTOS.map(p => `
-      <li class="item"><strong>${esc(p.nombre)}</strong><br><small>${dinero(precio(p))}</small>
-        <div class="acciones"><button type="button" class="btn ghost" data-editar="${p.id}">Editar</button>
-        <button type="button" class="btn ghost" data-borrar="${p.id}">Eliminar</button></div></li>`).join('');
     const elegida = c.categoria.value;
     c.categoria.innerHTML = CATEGORIAS.filter(x => !VIRTUALES.includes(x.id)).map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('');
     if (CATEGORIAS.some(x => x.id === elegida)) c.categoria.value = elegida;
-    $('#lista-cat').innerHTML = CATEGORIAS.map(x => `
-      <li class="item"><strong>${esc(x.nombre)}</strong> <small>?ver=${x.id}</small>
+    $('#lista-cat').innerHTML = CATEGORIAS.map(x => {
+      const esBase = VIRTUALES.includes(x.id);
+      const total = PRODUCTOS.filter(p => x.id === 'ofertas' ? p.oferta : x.id === 'novedades' ? p.nuevo : p.categoria === x.id).length;
+      return `<li class="item"><div><strong>${esc(x.nombre)}</strong> <span class="badge ${esBase ? '' : 'propia'}">${esBase ? 'Automática' : 'Editable'}</span><br>
+        <small class="muted">${x.id} · ${total} producto(s)</small></div>
         <div class="acciones"><button type="button" class="btn ghost" data-cat="${x.id}">Editar</button>
-        ${CATEGORIAS_INICIALES.some(b => b.id === x.id) ? '<small>Categoría base</small>' : `<button type="button" class="btn ghost" data-quitar="${x.id}">Eliminar</button>`}</div></li>`).join('');
-    $('#codigo').value = `const CATEGORIAS_PUBLICADAS = ${JSON.stringify(CATEGORIAS)};\nconst TASA_INICIAL = ${tasa};\nconst PRODUCTOS_PUBLICADOS = ${JSON.stringify(PRODUCTOS)};`;
+        ${esBase ? '' : `<button type="button" class="btn ghost peligro" data-quitar="${x.id}">Eliminar</button>`}</div></li>`;
+    }).join('');
+    $('#lista').innerHTML = PRODUCTOS.map(p => `
+      <li class="item producto"><img class="item-foto" src="${esc(p.foto || relleno(p.nombre))}" data-nombre="${esc(p.nombre)}" alt="">
+        <div><strong>${esc(p.nombre)}</strong><br>
+        <span class="badge">${esc(CATEGORIAS.find(x => x.id === p.categoria)?.nombre || p.categoria)}</span>${p.oferta ? ' <span class="badge propia">Oferta</span>' : ''}<br>
+        <small>${dinero(precio(p))} · Stock: ${p.stock ?? 'sin control'}</small></div>
+        <div class="acciones"><button type="button" class="btn ghost" data-editar="${p.id}">Editar</button>
+        <button type="button" class="btn ghost peligro" data-borrar="${p.id}">Eliminar</button></div></li>`).join('') || '<li class="muted">Aún no hay productos.</li>';
     vista();
   }
   function vista() {
-    const t = Number($('#tasa').value) || tasa;
     const usd = Number((c.oferta.checked && c.precioOferta.value) || c.precio.value) || 1;
-    $('#vista').textContent = `Vista previa: ${dinero(usd, t)}`;
-    const img = $('#previa');
-    img.hidden = !c.foto.value;
-    if (c.foto.value && FOTO_OK.test(c.foto.value)) img.src = c.foto.value;
+    $('#vista').textContent = `Vista previa: ${dinero(usd, Number($('#tasa').value) || tasa)}`;
+    $('#previa').hidden = !c.foto.value;
+    if (c.foto.value && fotoOk(c.foto.value)) $('#previa').src = c.foto.value;
   }
   const limpiar = () => { f.reset(); c.id.value = ''; $('#titulo-form').textContent = 'Nuevo producto'; vista(); };
-
-  // Categorías: el identificador (slug) no cambia al renombrar, así no se rompen los enlaces
-  const fc = $('#categoria'), k = fc.elements;
   const limpiarCat = () => { fc.reset(); k.actual.value = ''; k.slug.readOnly = false; $('#titulo-cat').textContent = 'Nueva categoría'; };
+  // Comprueba la sesión, ejecuta el cambio y vuelve a leer la base de datos
+  async function ejecutar(tarea, listo) {
+    if (ocupado) return void aviso('Espera: hay una operación en curso.');
+    ocupado = true; aviso('Procesando…');
+    try {
+      const { data: { session } } = await db.auth.getSession();
+      if (!session) { mostrar(false); aviso('Tu sesión expiró. Inicia sesión de nuevo.'); return false; }
+      await tarea();
+      try { await cargar(); pintar(); aviso(listo); }
+      catch (e) { aviso(`${listo} Pero no se pudo actualizar la lista (${e.message}). Recarga la página.`); }
+      return true;
+    } catch (e) { aviso(mensajeError(e)); return false; }
+    finally { ocupado = false; }
+  }
+  // Si las reglas RLS bloquean un cambio, Supabase puede devolver cero filas sin error
+  async function cambiar(consulta) {
+    if (!(await pedir(consulta.select())).length) throw new Error('no se modificó ningún registro. Revisa tus permisos.');
+  }
+  const guardarTasa = t => cambiar(db.from('config').upsert({ id: 1, tasa_usd_bs: t, updated_at: new Date().toISOString() }));
+  async function entrar() {
+    mostrar(true); aviso('Cargando…');
+    try { await cargar(); pintar(); aviso(''); } catch (e) { aviso(mensajeError(e)); }
+  }
+
+  if (!db) return aviso('No cargó Supabase. Revisa tu conexión y recarga.');
+  db.auth.getSession().then(({ data, error }) => { if (error) aviso(mensajeError(error)); else if (data.session) { sesion(data.session); entrar(); } });
+  db.auth.onAuthStateChange(evento => { if (evento === 'SIGNED_OUT') { mostrar(false); aviso('Sesión cerrada.'); } });
+  $('#acceso').addEventListener('submit', async e => {
+    e.preventDefault();
+    aviso('Verificando…');
+    const { data, error } = await db.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#password').value });
+    if (error) return aviso(/invalid/i.test(error.message) ? 'Correo o contraseña incorrectos.' : mensajeError(error));
+    $('#password').value = '';
+    sesion(data.session);
+    entrar();
+  });
+  $('#salir').addEventListener('click', async () => {
+    const { error } = await db.auth.signOut();
+    if (error) aviso(mensajeError(error));
+  });
+  document.addEventListener('invalid', e => aviso(`Falta o no es válido: ${e.target.labels?.[0]?.firstChild.textContent.trim() || 'un campo'}.`), true);
+  $('#panel').addEventListener('input', vista);
+  $('#cambiar-tasa').addEventListener('submit', e => {
+    e.preventDefault();
+    ejecutar(() => guardarTasa(Number($('#tasa').value)), 'Tasa guardada.');
+  });
+
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const p = P(Number(c.id.value) || Date.now(), c.nombre.value.trim(), Number(c.precio.value), c.categoria.value,
+      c.tallas.value.split(',').map(t => t.trim()).filter(Boolean),
+      { oferta: c.oferta.checked, precioOferta: Number(c.precioOferta.value), destacado: c.destacado.checked, nuevo: c.nuevo.checked, foto: c.foto.value.trim(),
+        colores: c.colores.value.split(',').map(t => t.trim()).filter(Boolean), stock: c.stock.value === '' ? null : Number(c.stock.value) });
+    if (!(await cargaImagen(p.foto))) return aviso('La foto no carga: revisa la dirección o súbela de nuevo.');
+    if (!valido([p])) return aviso('Revisa nombre, precio, tallas, foto y que la oferta sea menor que el precio.');
+    if (await ejecutar(async () => {
+      await guardarProductos([p]);
+    }, 'Producto guardado.')) {
+      limpiar();
+      if (sinColumnas) aviso('Producto guardado SIN colores ni stock: ejecuta el SQL en Supabase y vuelve a guardarlo.');
+    }
+  });
+  $('#cancelar').addEventListener('click', limpiar);
+  $('#lista').addEventListener('click', async e => {
+    const { editar, borrar } = e.target.dataset;
+    const p = PRODUCTOS.find(x => x.id === Number(editar || borrar));
+    if (!p) return;
+    if (borrar) {
+      if (confirm(`¿Eliminar «${p.nombre}»?`) && await ejecutar(() => cambiar(db.from('productos').delete().eq('id', p.id)), 'Producto eliminado.')) limpiar();
+      return;
+    }
+    ['id', 'nombre', 'precio', 'categoria', 'foto'].forEach(n => c[n].value = p[n]);
+    c.tallas.value = p.tallas.join(', ');
+    c.colores.value = p.colores.join(', ');
+    c.stock.value = p.stock ?? '';
+    c.precioOferta.value = p.precioOferta || '';
+    ['oferta', 'destacado', 'nuevo'].forEach(n => c[n].checked = p[n]);
+    $('#titulo-form').textContent = 'Editar producto';
+    if (p.fotoInvalida) aviso('La foto guardada no es válida. Sube una nueva antes de guardar o quedará sin foto.');
+    vista(); f.scrollIntoView();
+  });
+
+  // [MÓDULO: CATEGORÍAS]
   const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  fc.addEventListener('submit', e => {
+  fc.addEventListener('submit', async e => {
     e.preventDefault();
     const id = k.actual.value || slug(k.slug.value || k.nombre.value);
     const nueva = { id, nombre: k.nombre.value.trim(), portada: k.portada.value.trim() };
-    if (!k.actual.value && (!id || id === 'todas' || CATEGORIAS.some(x => x.id === id))) return aviso('Ese identificador ya existe o no es válido.');
-    const lista = k.actual.value ? CATEGORIAS.map(x => x.id === id ? nueva : x) : [...CATEGORIAS, nueva];
-    if (guardar(PRODUCTOS, tasa, lista)) limpiarCat();
+    const editando = !!k.actual.value;
+    if (fotoOk(nueva.portada) && !(await cargaImagen(nueva.portada))) return aviso('La portada no carga: revisa la dirección o déjala vacía.');
+    if (!nueva.nombre) return aviso('Escribe el nombre visible de la categoría.');
+    if (!SLUG_OK.test(id) || id === 'todas') return aviso('Identificador no válido: usa letras, números o guiones (y no «todas»).');
+    if (!fotoOk(nueva.portada)) return aviso('Portada no válida: déjala vacía o usa https://… o assets/img/…');
+    if (!editando && CATEGORIAS.some(x => x.id === id)) return aviso(`Ya existe una categoría con el identificador «${id}».`);
+    // insert para las nuevas (avisa si está duplicada); upsert al editar (una base puede no estar aún en la tabla)
+    const tabla = db.from('categorias');
+    if (await ejecutar(() => cambiar(editando ? tabla.upsert(nueva) : tabla.insert(nueva)), `Categoría «${nueva.nombre}» guardada.`)) {
+      limpiarCat();
+      if (!VIRTUALES.includes(id)) c.categoria.value = id;
+    }
   });
   $('#cancelar-cat').addEventListener('click', limpiarCat);
-  $('#lista-cat').addEventListener('click', e => {
+  $('#lista-cat').addEventListener('click', async e => {
     const { cat, quitar } = e.target.dataset;
     const x = CATEGORIAS.find(y => y.id === (cat || quitar));
     if (!x) return;
     if (quitar) {
-      const usados = PRODUCTOS.filter(p => p.categoria === x.id).length;
-      if (usados) return aviso(`«${x.nombre}» tiene ${usados} producto(s). Cámbialos de categoría antes de eliminarla.`);
-      if (confirm(`¿Eliminar la categoría «${x.nombre}»?`) && guardar(PRODUCTOS, tasa, CATEGORIAS.filter(y => y !== x))) limpiarCat();
+      if (VIRTUALES.includes(x.id)) return aviso('Novedades y Ofertas son automáticas y no se eliminan.');
+      if (!confirm(`¿Eliminar la categoría «${x.nombre}»?`)) return;
+      const borrada = await ejecutar(async () => {
+        // Consulta en vivo: nunca borrar una categoría con productos
+        const usados = await pedir(db.from('productos').select('nombre').eq('categoria', x.id));
+        if (usados.length) throw new Error(`«${x.nombre}» tiene ${usados.length} producto(s): ${usados.slice(0, 3).map(p => p.nombre).join(', ')}. Cámbialos de categoría o elimínalos primero.`);
+        await cambiar(db.from('categorias').delete().eq('id', x.id));
+      }, `Categoría «${x.nombre}» eliminada.`);
+      if (borrada && k.actual.value === x.id) limpiarCat();
       return;
     }
     k.actual.value = k.slug.value = x.id;
@@ -313,55 +547,44 @@ function iniciarAdmin() {
     fc.scrollIntoView();
   });
 
-  $('#acceso').addEventListener('submit', e => {
-    e.preventDefault();
-    if ($('#pin').value !== PIN_ADMIN) return void aviso('PIN incorrecto.');
-    $('#acceso').hidden = true; $('#panel').hidden = false; aviso(''); pintar();
-  });
-  $('#panel').addEventListener('input', vista);
-  $('#cambiar-tasa').addEventListener('submit', e => { e.preventDefault(); guardar(PRODUCTOS, Number($('#tasa').value)); });
-  f.addEventListener('submit', e => {
-    e.preventDefault();
-    const id = Number(c.id.value) || Date.now();
-    const p = P(id, c.nombre.value.trim(), Number(c.precio.value), c.categoria.value,
-      c.tallas.value.split(',').map(t => t.trim()).filter(Boolean),
-      { oferta: c.oferta.checked, precioOferta: Number(c.precioOferta.value), destacado: c.destacado.checked, nuevo: c.nuevo.checked, foto: c.foto.value.trim() });
-    const existe = PRODUCTOS.some(x => x.id === id);
-    if (guardar(existe ? PRODUCTOS.map(x => x.id === id ? p : x) : [...PRODUCTOS, p])) limpiar();
-  });
-  $('#cancelar').addEventListener('click', limpiar);
-  $('#lista').addEventListener('click', e => {
-    const { editar, borrar } = e.target.dataset;
-    const p = PRODUCTOS.find(x => x.id === Number(editar || borrar));
-    if (!p) return;
-    if (borrar) {
-      if (confirm(`¿Eliminar «${p.nombre}»?`) && guardar(PRODUCTOS.filter(x => x !== p))) limpiar();
-      return;
-    }
-    ['id', 'nombre', 'precio', 'categoria', 'foto'].forEach(k => c[k].value = p[k]);
-    c.tallas.value = p.tallas.join(', ');
-    c.precioOferta.value = p.precioOferta || '';
-    ['oferta', 'destacado', 'nuevo'].forEach(k => c[k].checked = p[k]);
-    $('#titulo-form').textContent = 'Editar producto';
-    vista(); f.scrollIntoView();
-  });
-  // Foto local: se reduce a máx. 600 px de ancho y se comprime en JPEG
+  // [MÓDULO: FOTOS EN SUPABASE STORAGE] máx. 900 px de ancho, JPEG
   $('#archivo').addEventListener('change', async e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try {
-      const img = await createImageBitmap(file);
-      const k = Math.min(1, 600 / img.width), lienzo = document.createElement('canvas');
-      lienzo.width = img.width * k; lienzo.height = img.height * k;
+    const archivo = e.target.files[0];
+    if (!archivo) return;
+    let url = '';
+    const ok = await ejecutar(async () => {
+      const img = await createImageBitmap(archivo);
+      const escala = Math.min(1, 900 / img.width), lienzo = document.createElement('canvas');
+      lienzo.width = img.width * escala; lienzo.height = img.height * escala;
       const ctx = lienzo.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, lienzo.width, lienzo.height);
       ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
-      c.foto.value = lienzo.toDataURL('image/jpeg', 0.7);
-      aviso(`Foto comprimida: ${Math.round(c.foto.value.length / 1024)} KB. El navegador admite unos 5 MB en total; pulsa «Guardar producto».`);
-      vista();
-    } catch { aviso('No se pudo leer esa imagen. Prueba con JPG o PNG.'); }
+      const blob = await new Promise(r => lienzo.toBlob(r, 'image/jpeg', 0.8));
+      const ruta = `${Date.now()}.jpg`;
+      await pedir(db.storage.from('productos').upload(ruta, blob, { contentType: 'image/jpeg' }));
+      url = db.storage.from('productos').getPublicUrl(ruta).data.publicUrl;
+    }, 'Foto subida. Pulsa «Guardar producto» para asignarla.');
+    if (ok) { c.foto.value = url; vista(); }
     e.target.value = '';
   });
+
+  // [MÓDULO: GUARDAR PRODUCTOS] si faltan las columnas colores/stock, guarda sin ellas y avisa
+  let sinColumnas = false;
+  async function guardarProductos(prods, opciones) {
+    const filas = prods.map(aFila);
+    const enviar = f => db.from('productos').upsert(f, opciones).select();
+    let r = await enviar(filas);
+    sinColumnas = !!r.error && ['PGRST204', '42703'].includes(r.error.code);
+    if (sinColumnas) r = await enviar(filas.map(({ colores, stock, ...resto }) => resto));
+    if (r.error) throw r.error;
+    if (!opciones?.ignoreDuplicates && !r.data.length) throw new Error('no se modificó ningún registro. Revisa tus permisos.');
+  }
+
+  // [MÓDULO: RESPALDO]
+  async function subir(cats, prods, opciones) {
+    if (cats.length) await pedir(db.from('categorias').upsert(cats, opciones));
+    if (prods.length) await guardarProductos(prods, opciones);
+  }
   $('#exportar').addEventListener('click', () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ tasa, categorias: CATEGORIAS, productos: PRODUCTOS }, null, 2)], { type: 'application/json' }));
@@ -373,16 +596,17 @@ function iniciarAdmin() {
     try {
       const d = JSON.parse(await e.target.files[0].text());
       const cats = d.categorias ?? CATEGORIAS;
+      let sinFoto = 0;
+      d.productos?.forEach(p => { if (!fotoOk(p.foto || '')) { p.foto = ''; sinFoto++; } });
+      cats.forEach?.(x => { if (!fotoOk(x.portada || '')) { x.portada = ''; sinFoto++; } });
       if (!(d.tasa > 0) || !validasCat(cats) || !valido(d.productos, cats)) throw 0;
-      if (confirm('¿Reemplazar el catálogo actual con este archivo?') && guardar(d.productos, Number(d.tasa), cats)) { limpiar(); limpiarCat(); }
+      if (confirm('Se añadirán o actualizarán productos, categorías y la tasa en la tienda publicada. ¿Continuar?'))
+        await ejecutar(async () => { await subir(cats, d.productos); await guardarTasa(d.tasa); }, `Catálogo importado. Fotos no válidas omitidas: ${sinFoto}.`);
     } catch { aviso('El archivo no es un catálogo válido. No se cambió nada.'); }
     e.target.value = '';
   });
   $('#restablecer').addEventListener('click', () => {
-    if (confirm('¿Volver a los productos, categorías y tasa iniciales? Exporta antes si quieres conservar los cambios.') && guardar(CATALOGO_INICIAL, TASA_INICIAL, CATEGORIAS_INICIALES)) { limpiar(); limpiarCat(); }
-  });
-  $('#copiar').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('#codigo').value); aviso('Bloque copiado.'); }
-    catch { $('#codigo').select(); aviso('Selecciona y copia el texto manualmente.'); }
+    if (confirm('¿Cargar los productos y categorías iniciales que falten? Reaparecerán los que hayas eliminado.'))
+      ejecutar(() => subir(CATEGORIAS_INICIALES, CATALOGO_INICIAL, { ignoreDuplicates: true }), 'Catálogo inicial cargado.');
   });
 }

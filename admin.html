@@ -27,6 +27,17 @@
         <p><span class="muted">Sesión iniciada como</span><br><strong id="correo"></strong></p>
         <button type="button" class="btn ghost" id="salir">Cerrar sesión</button>
       </div>
+      <!-- [SECCIÓN: PEDIDOS DEL DÍA] -->
+      <section class="bloque b5">
+        <header><h2>Pedidos del día</h2><p class="muted">Pedidos enviados desde la tienda. Confirma cada uno en WhatsApp.</p></header>
+        <p id="resumen" class="price"></p>
+        <div class="filters" id="filtros-pedidos" role="group" aria-label="Filtrar pedidos">
+          <button type="button" data-ver="Hoy">Hoy</button><button type="button" data-ver="Todos">Todos</button><button type="button" data-ver="Pendiente">Pendiente</button><button type="button" data-ver="Confirmado">Confirmado</button><button type="button" data-ver="Entregado">Entregado</button><button type="button" data-ver="Cancelado">Cancelado</button>
+        </div>
+        <button type="button" class="btn ghost" id="actualizar-pedidos">Actualizar pedidos</button>
+        <p id="estado-pedidos" role="status"></p>
+        <ul id="lista-pedidos"></ul>
+      </section>
       <!-- [SECCIÓN: TASA DE CAMBIO] -->
       <section class="bloque b1">
         <header><h2>1. Tasa de cambio</h2><p class="muted">Bolívares por 1 USD; actualiza los precios en Bs. de la tienda.</p></header>

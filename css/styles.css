@@ -142,3 +142,10 @@ cite { display:block; margin-top:1rem; font-size:.9rem; }
 /* [BLOQUE: CRÉDITO DEL DESARROLLADOR] */
 .footer .credito { grid-column:1 / -1; border-top:1px solid #ffffff22; padding-top:1rem; font-size:.8rem; opacity:.75; }
 .footer .credito a { display:inline-flex; text-decoration:underline; }
+
+/* [BLOQUE: VALIDACIÓN Y PEDIDOS] */
+#error-form { color:#8c2f22; font-weight:600; margin:.6rem 0; }
+#error-form:empty { display:none; }
+#wa-manual:not([hidden]) { display:flex; align-items:center; }
+.b5 > * { grid-column:1 / -1; }
+.pedido ul { margin:.6rem 0; padding-left:.8rem; border-left:2px solid var(--gold); }

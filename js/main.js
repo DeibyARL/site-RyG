@@ -44,24 +44,10 @@ const cargaImagen = url => !url || new Promise(listo => {
   img.onerror = () => listo(false);
   img.src = url;
 });
-const deFila = r => {
-  const stockNum = r.stock == null ? null : Number(r.stock);
-  return {
-    id: Number(r.id),
-    nombre: r.nombre,
-    precio: Number(r.precio),
-    categoria: r.categoria,
-    tallas: r.tallas?.length ? r.tallas : ['Única'],
-    oferta: !!r.oferta,
-    precioOferta: Number(r.precio_oferta) || 0,
-    destacado: !!r.destacado,
-    nuevo: !!r.nuevo,
-    foto: fotoOk(r.foto_url || '') ? r.foto_url || '' : '',
-    fotoInvalida: !fotoOk(r.foto_url || ''),
-    colores: Array.isArray(r.colores) ? r.colores.map(String) : [],
-    stock: Number.isFinite(stockNum) && stockNum >= 0 ? Math.trunc(stockNum) : null
-  };
-};
+const deFila = r => ({ id: Number(r.id), nombre: r.nombre, precio: Number(r.precio), categoria: r.categoria,
+  tallas: r.tallas?.length ? r.tallas : ['Única'], oferta: !!r.oferta, precioOferta: Number(r.precio_oferta) || 0,
+  destacado: !!r.destacado, nuevo: !!r.nuevo, foto: fotoOk(r.foto_url || '') ? r.foto_url || '' : '', fotoInvalida: !fotoOk(r.foto_url || ''),
+  colores: r.colores ?? [], stock: r.stock ?? null });
 const aFila = ({ foto, precioOferta, fotoInvalida, ...p }) => ({ ...p, precio_oferta: precioOferta || null, foto_url: foto || '' });
 async function pedir(consulta) {
   const { data, error } = await consulta;
@@ -138,10 +124,10 @@ document.body.insertAdjacentHTML('beforeend', `
     <div class="row"><h2 id="titulo-carrito">Tu carrito</h2><button class="link" data-close>Cerrar</button></div>
     <div id="items"></div>
     <p class="row"><strong>Total</strong><span class="price" id="total"></span></p>
-    <form id="cliente">
-      <label>Nombre completo <input name="nombre" required autocomplete="name" pattern=".*\S+\s+\S+.*" title="Nombre y apellido"></label>
-      <label>Cédula <input name="cedula" required placeholder="V-12345678" pattern="\s*[VEve]-?[0-9]{6,9}\s*"></label>
-      <label>Teléfono <input name="telefono" type="tel" required placeholder="04121234567" pattern="04[0-9]{2}-?[0-9]{7}"></label>
+    <form id="cliente" novalidate>
+      <label>Nombre completo <input name="nombre" required autocomplete="name"></label>
+      <label>Cédula <input name="cedula" required placeholder="V-12345678"></label>
+      <label>Teléfono <input name="telefono" type="tel" required placeholder="04121234567"></label>
       <label>Entrega <select name="entrega" required><option value="">Elige una opción</option><option>Retiro en tienda</option><option>Motoboy</option><option>Agencia de envío</option></select></label>
       <fieldset data-si="retiro"><p class="notice">Retira solo después de nuestra confirmación. Los pedidos con pago en efectivo se cancelan si no se retiran en 2 días.</p></fieldset>
       <fieldset data-si="motoboy">
@@ -155,7 +141,7 @@ document.body.insertAdjacentHTML('beforeend', `
         <label>Ciudad / estado <input name="ciudad" required></label>
         <label>Sucursal o dirección <input name="sucursal" required></label>
         <label>Nombre de quien recibe <input name="receptor" required></label>
-        <label>Cédula de quien recibe <input name="cedulaReceptor" required pattern="\s*[VEve]-?[0-9]{6,9}\s*" placeholder="V-12345678"></label>
+        <label>Cédula de quien recibe <input name="cedulaReceptor" required placeholder="V-12345678"></label>
       </fieldset>
       <label>Forma de pago <select name="pago" required></select></label>
       <fieldset data-si="efectivo">
@@ -169,6 +155,8 @@ document.body.insertAdjacentHTML('beforeend', `
       <small class="muted">Tus datos se guardan en este dispositivo y se envían en el pedido.</small>
     </form>
     <p class="notice">Paga únicamente después de que confirmemos la disponibilidad. Esta web no realiza cobros automáticos.</p>
+    <p id="error-form" role="alert"></p>
+    <a id="wa-manual" class="link" target="_blank" rel="noopener" hidden>¿No se abrió WhatsApp? Toca aquí</a>
     <button class="btn" id="enviar">Enviar pedido por WhatsApp</button>
   </dialog>`);
 const drawer = $('.drawer');
@@ -204,13 +192,51 @@ function actualizarEntrega() {
 }
 poner(); actualizarEntrega();
 form.addEventListener('input', () => {
-  campos.monto.setCustomValidity('');
+  $('#error-form').textContent = '';
   actualizarEntrega();
   Object.assign(previos, cliente());
   delete previos.cambio; delete previos.monto; // el vuelto se pregunta en cada pedido
   escribir('rg_cliente', previos);
 });
 form.addEventListener('submit', e => e.preventDefault());
+
+// [MÓDULO: VALIDACIÓN Y REGISTRO DEL PEDIDO]
+function fallo(campo, texto) {
+  $('#error-form').textContent = texto;
+  campo.focus({ preventScroll: true });
+  campo.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  return false;
+}
+function validarPedido() {
+  actualizarEntrega();
+  $('#error-form').textContent = '';
+  // :disabled incluye los campos dentro de fieldsets ocultos
+  const activos = [...form.querySelectorAll('input, select')].filter(el => !el.matches(':disabled'));
+  for (const el of activos) {
+    let v = el.value.trim();
+    if (el.name === 'telefono') v = v.replace(/[\s().-]/g, '').replace(/^\+?58(?=\d{10}$)/, '0');
+    if (el.name.startsWith('cedula')) v = v.replace(/[\s.]/g, '').toUpperCase().replace(/^(\d)/, 'V-$1');
+    if (el.tagName === 'INPUT') el.value = v;
+    const nombre = el.labels[0].firstChild.textContent.trim();
+    if (!v) return fallo(el, `Completa el campo «${nombre}».`);
+    if (el.name.startsWith('cedula') && !/^[VE]-?\d{5,9}$/.test(v)) return fallo(el, `Revisa «${nombre}». Ejemplo: V-12345678.`);
+    if (el.name === 'telefono' && !/^\+?\d{10,15}$/.test(v)) return fallo(el, 'Revisa el teléfono. Ejemplo: 04121234567.');
+  }
+  if (campos.cambio.value === 'Sí' && campos.pago.value === 'Efectivo') {
+    const debe = Number((campos.moneda.value === 'USD' ? total() : total() * tasa).toFixed(2));
+    if (!(Number(campos.monto.value) >= debe)) return fallo(campos.monto, `El monto debe cubrir el total (${debe.toFixed(2)} ${campos.moneda.value}).`);
+  }
+  return true;
+}
+let ultimoRegistrado = '';
+// Se guarda sin esperar la respuesta, para que el celular no bloquee la ventana de WhatsApp
+function registrarPedido(firma, detalle) {
+  if (!db || firma === ultimoRegistrado) return;
+  ultimoRegistrado = firma;
+  const usd = Number(total().toFixed(2));
+  db.from('pedidos').insert({ total_usd: usd, total_bs: Number((usd * tasa).toFixed(2)), detalle })
+    .then(({ error }) => { if (error) { ultimoRegistrado = ''; console.warn('Pedido no registrado:', error.message); } });
+}
 
 function pintarCarrito() {
   $('#items').innerHTML = carrito.map((i, n) => {
@@ -301,10 +327,7 @@ document.addEventListener('click', e => {
   if (b.matches('[data-close]')) drawer.close();
   if (b.dataset.filter) { filtro = b.dataset.filter; pintarCatalogo(); }
   if (b.dataset.add) {
-    const id = Number(b.dataset.add);
-    const p = buscar(id);
-    if (!p) return;
-    const tarjetaEl = b.closest('.product');
+    const id = Number(b.dataset.add), tarjetaEl = b.closest('.product');
     const talla = $('.talla', tarjetaEl), color = $('.color', tarjetaEl);
     for (const s of [talla, color]) {
       if (s && !s.value) {
@@ -314,55 +337,47 @@ document.addEventListener('click', e => {
         return;
       }
     }
-    if (hayCupo(p)) {
+    if (hayCupo(buscar(id))) {
       const item = carrito.find(i => i.id === id && i.talla === talla.value && (i.color || '') === (color?.value || ''));
       item ? item.cantidad++ : carrito.push({ id, talla: talla.value, color: color?.value || '', cantidad: 1 });
       guardar();
-    } else {
-      aviso(`Ya tienes en el carrito todas las unidades disponibles (${p.stock}).`);
-    }
+    } else alert(`Ya tienes en el carrito todas las unidades disponibles (${buscar(id).stock}).`);
     drawer.showModal();
   }
   if (b.dataset.d) {
     const n = Number(b.dataset.n);
-    if (!carrito[n]) return;
-    const p = buscar(carrito[n].id);
-    if (Number(b.dataset.d) > 0 && p && !hayCupo(p)) {
-      aviso(`No hay más unidades disponibles (${p.stock}).`);
-      return;
-    }
+    if (Number(b.dataset.d) > 0 && !hayCupo(buscar(carrito[n].id))) return alert('No hay más unidades disponibles.');
     carrito[n].cantidad += Number(b.dataset.d);
     if (carrito[n].cantidad < 1) carrito.splice(n, 1);
     guardar();
   }
   if (b.dataset.del) { carrito.splice(Number(b.dataset.del), 1); guardar(); }
   if (b.id === 'enviar' && cargado && carrito.some(disponible) && !PRODUCTOS.some(excede)) {
-    actualizarEntrega();
-    if (!form.reportValidity()) return;
+    if (!validarPedido()) return;
     const c = cliente();
-    const debe = c.moneda === 'USD' ? total() : total() * tasa;
-    const corto = c.pago === 'Efectivo' && c.cambio === 'Sí' && Number(c.monto) < Number(debe.toFixed(2));
-    campos.monto.setCustomValidity(corto ? `El monto debe cubrir el total (${debe.toFixed(2)} ${c.moneda}).` : '');
-    if (corto && !campos.monto.reportValidity()) return;
     const lineas = carrito.filter(disponible).map(i => {
       const p = buscar(i.id);
       return `• ${i.cantidad} x ${p.nombre} (talla ${i.talla}${i.color ? `, color ${i.color}` : ''}): ${dinero(precio(p) * i.cantidad)}`;
     });
     const entrega = {
       'Retiro en tienda': ['Retiro solo tras confirmación. Pedidos en efectivo se cancelan si no se retiran en 2 días.'],
-      'Motoboy': [`Momento del pago: ${c.momento || ''}`, `Dirección/zona: ${c.direccion || ''}`, `Referencia: ${c.referencia || ''}`],
-      'Agencia de envío': [`Agencia: ${c.agencia || ''}`, `Ciudad/estado: ${c.ciudad || ''}`, `Sucursal/dirección: ${c.sucursal || ''}`, `Recibe: ${c.receptor || ''}`, `Cédula de quien recibe: ${(c.cedulaReceptor || '').toUpperCase()}`]
-    }[c.entrega] || [];
-    const datosPago = PAGOS[c.pago] || [];
+      'Motoboy': [`Momento del pago: ${c.momento}`, `Dirección/zona: ${c.direccion}`, `Referencia: ${c.referencia}`],
+      'Agencia de envío': [`Agencia: ${c.agencia}`, `Ciudad/estado: ${c.ciudad}`, `Sucursal/dirección: ${c.sucursal}`, `Recibe: ${c.receptor}`, `Cédula de quien recibe: ${c.cedulaReceptor?.toUpperCase()}`]
+    }[c.entrega];
     const mensaje = ['Hola, Representaciones R&G C.A. (RIF J-401705243). Quiero hacer este pedido:', '',
       '*CLIENTE*', `Nombre: ${c.nombre}`, `Cédula: ${c.cedula.toUpperCase()}`, `Teléfono: ${c.telefono}`, '',
       '*PRODUCTOS*', ...lineas, `Total estimado: ${dinero(total())}`, '',
       `*ENTREGA: ${c.entrega}*`, ...entrega, '',
-      `*PAGO: ${c.pago}${c.moneda ? ` en ${c.moneda}` : ''}*`, ...datosPago,
+      `*PAGO: ${c.pago}${c.moneda ? ` en ${c.moneda}` : ''}*`, ...PAGOS[c.pago],
       ...(c.cambio ? [`Necesita cambio/vuelto: ${c.cambio}`] : []),
       ...(c.monto ? [`Paga con: ${c.moneda} ${Number(c.monto).toFixed(2)}`] : []), '',
       'Espero la confirmación de disponibilidad antes de pagar.'].join('\n');
-    window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener');
+    const url = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensaje)}`;
+    registrarPedido(mensaje, { cliente: c, productos: carrito.filter(disponible).map(i => ({
+      nombre: buscar(i.id).nombre, talla: i.talla, color: i.color || '', cantidad: i.cantidad, precio: precio(buscar(i.id)) })) });
+    $('#wa-manual').href = url;
+    $('#wa-manual').hidden = false;
+    window.open(url, '_blank', 'noopener');
   }
 });
 
@@ -419,7 +434,7 @@ function iniciarAdmin() {
     const usd = Number((c.oferta.checked && c.precioOferta.value) || c.precio.value) || 1;
     $('#vista').textContent = `Vista previa: ${dinero(usd, Number($('#tasa').value) || tasa)}`;
     $('#previa').hidden = !c.foto.value;
-    if (c.foto.value && fotoOk(c.foto.value)) $('#previa').src = c.foto.value;
+    if (c.foto.value && FOTO_OK.test(c.foto.value)) $('#previa').src = c.foto.value;
   }
   const limpiar = () => { f.reset(); c.id.value = ''; $('#titulo-form').textContent = 'Nuevo producto'; vista(); };
   const limpiarCat = () => { fc.reset(); k.actual.value = ''; k.slug.readOnly = false; $('#titulo-cat').textContent = 'Nueva categoría'; };
@@ -444,6 +459,7 @@ function iniciarAdmin() {
   const guardarTasa = t => cambiar(db.from('config').upsert({ id: 1, tasa_usd_bs: t, updated_at: new Date().toISOString() }));
   async function entrar() {
     mostrar(true); aviso('Cargando…');
+    cargarPedidos();
     try { await cargar(); pintar(); aviso(''); } catch (e) { aviso(mensajeError(e)); }
   }
 
@@ -579,6 +595,65 @@ function iniciarAdmin() {
     if (r.error) throw r.error;
     if (!opciones?.ignoreDuplicates && !r.data.length) throw new Error('no se modificó ningún registro. Revisa tus permisos.');
   }
+
+  // [MÓDULO: PEDIDOS DEL DÍA]
+  const ESTADOS = ['Pendiente', 'Confirmado', 'Entregado', 'Cancelado'];
+  let pedidos = [], ver = 'Hoy';
+  const num = n => (Number(n) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const esHoy = p => new Date(p.creado_en).toDateString() === new Date().toDateString();
+  const avisoPedidos = t => $('#estado-pedidos').textContent = t;
+  function tarjetaPedido(p) {
+    // Todo lo escrito por clientes se escapa antes de mostrarlo
+    const d = p.detalle || {}, c = d.cliente || {};
+    const dato = (t, v) => v ? `<br>${t}: ${esc(v)}` : '';
+    const tel = String(c.telefono || '').replace(/\D/g, '').replace(/^0/, '58');
+    const items = (Array.isArray(d.productos) ? d.productos : []).map(i =>
+      `<li>${esc(i?.cantidad)} × ${esc(i?.nombre)} (talla ${esc(i?.talla)}${i?.color ? `, ${esc(i.color)}` : ''})</li>`).join('');
+    return `<li class="item pedido">
+      <p><strong>${esc(c.nombre || 'Sin nombre')}</strong> <span class="badge propia">${esc(p.estado)}</span><br>
+        <small class="muted">${new Date(p.creado_en).toLocaleString('es-VE')}</small>${dato('Cédula', c.cedula)}${dato('Teléfono', c.telefono)}</p>
+      <ul>${items}</ul>
+      <p><strong>$${num(p.total_usd)} · Bs. ${num(p.total_bs)}</strong>
+        ${dato('Entrega', c.entrega)}${dato('Momento del pago', c.momento)}${dato('Dirección', c.direccion)}${dato('Referencia', c.referencia)}
+        ${dato('Agencia', c.agencia)}${dato('Ciudad', c.ciudad)}${dato('Sucursal', c.sucursal)}${dato('Recibe', c.receptor)}${dato('Cédula de quien recibe', c.cedulaReceptor)}
+        ${dato('Pago', c.pago)}${dato('Moneda', c.moneda)}${dato('Necesita vuelto', c.cambio)}${dato('Paga con', c.monto)}</p>
+      <div class="acciones">
+        ${tel ? `<a class="btn ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">Chat de WhatsApp</a>` : ''}
+        <label>Estado <select data-pedido="${Number(p.id)}">${ESTADOS.map(e => `<option ${e === p.estado ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
+      </div></li>`;
+  }
+  function pintarPedidos() {
+    const hoy = pedidos.filter(esHoy), validos = hoy.filter(p => p.estado !== 'Cancelado');
+    const suma = k => validos.reduce((s, p) => s + Number(p[k]), 0);
+    $('#resumen').textContent = `Hoy: ${hoy.length} pedido(s) · $${num(suma('total_usd'))} · Bs. ${num(suma('total_bs'))} (sin cancelados)`;
+    const lista = pedidos.filter(p => ver === 'Todos' || (ver === 'Hoy' ? esHoy(p) : p.estado === ver));
+    $('#lista-pedidos').innerHTML = lista.map(tarjetaPedido).join('') || '<li class="muted">No hay pedidos en este filtro.</li>';
+    document.querySelectorAll('[data-ver]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ver === ver));
+  }
+  async function cargarPedidos() {
+    avisoPedidos('Cargando pedidos…');
+    try {
+      pedidos = await pedir(db.from('pedidos').select('*').order('creado_en', { ascending: false }).limit(300));
+      pintarPedidos(); avisoPedidos('');
+    } catch (e) {
+      avisoPedidos(['42P01', 'PGRST205'].includes(e.code)
+        ? 'La tabla «pedidos» aún no existe. Ejecuta el SQL en Supabase. Los pedidos siguen llegando por WhatsApp.'
+        : mensajeError(e));
+    }
+  }
+  $('#actualizar-pedidos').addEventListener('click', cargarPedidos);
+  $('#filtros-pedidos').addEventListener('click', e => { if (e.target.dataset.ver) { ver = e.target.dataset.ver; pintarPedidos(); } });
+  $('#lista-pedidos').addEventListener('change', async e => {
+    const id = Number(e.target.dataset.pedido), estado = e.target.value;
+    if (!id) return;
+    try {
+      await cambiar(db.from('pedidos').update({ estado }).eq('id', id));
+      pedidos.find(p => p.id === id).estado = estado;
+      pintarPedidos(); avisoPedidos('Estado actualizado.');
+    } catch (err) { pintarPedidos(); avisoPedidos(mensajeError(err)); }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#panel').hidden) cargarPedidos(); });
+  db.auth.onAuthStateChange(evento => { if (evento === 'SIGNED_OUT') { pedidos = []; $('#lista-pedidos').innerHTML = ''; $('#resumen').textContent = ''; } });
 
   // [MÓDULO: RESPALDO]
   async function subir(cats, prods, opciones) {
